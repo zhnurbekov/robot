@@ -9,7 +9,7 @@ async function bootstrap() {
     logger: ['error', 'warn', 'log', 'debug', 'verbose'],
   });
 
-  const port = process.env.HTTP_LOG_CRON_PORT || 3007;
+  const port = process.env.HTTP_LOG_CRON_PORT || 3009;
   await app.listen(port);
 
   logger.log(`Крон HTTP-логов запущен, порт: ${port}`);

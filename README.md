@@ -15,7 +15,7 @@
 | **monitor** — мониторинг объявлений | `src/main-monitor.ts` | `MONITOR_PORT`, 3003 | Каждую секунду проверяет избранные объявления (`/ru/favorites`). Когда статус становится «Опубликовано (прием заявок)», вызывает `POST http://localhost:$PORT/api/applications/start` основного API и шлёт уведомление в Telegram. Отключается `ANNOUNCE_MONITOR_ENABLED=false`. **Требует запущенного main.** |
 | **cabinet-cron** — крон кабинета | `src/main-cabinet-cron.ts` | `CABINET_CRON_PORT`, 3004 | Каждый час (в 00 минут) обновляет в личном кабинете сведения о налоговой задолженности (`/ru/cabinet/tax_debts`) и разрешительные документы (`permits`). Отключается `CABINET_CRON_ENABLED=false`. |
 | **file-downloader** — загрузка файлов | `src/main-file-downloader.ts` | `FILE_DOWNLOADER_PORT`, 3005 | Каждую минуту берёт опубликованные объявления из избранного, скачивает документы и подписи лотов и кладёт их в Redis (base64, TTL 24 ч). Подробнее — [FILE_DOWNLOADER.md](./FILE_DOWNLOADER.md). Отключается `FILE_DOWNLOADER_ENABLED=false`. |
-| **http-log-cron** — перенос логов | `src/main-http-log-cron.ts` | `HTTP_LOG_CRON_PORT`, 3007 | Каждую минуту переносит HTTP-логи и ошибки из Redis (`http:requests:log`) в PostgreSQL. Отключается `HTTP_LOG_CRON_ENABLED=false`. |
+| **http-log-cron** — перенос логов | `src/main-http-log-cron.ts` | `HTTP_LOG_CRON_PORT`, 3009 | Каждую минуту переносит HTTP-логи и ошибки из Redis (`http:requests:log`) в PostgreSQL. Отключается `HTTP_LOG_CRON_ENABLED=false`. |
 | **favorites-cron** — история избранного | `src/main-favorites-cron.ts` | `FAVORITES_CRON_PORT`, 3008 | Каждую секунду запрашивает `/ru/favorites` и записывает объявления и их статусы в PostgreSQL. Отключается `FAVORITES_CRON_ENABLED=false`. |
 
 ### Эндпоинты основного API (`main`)
@@ -35,6 +35,7 @@
 - Node.js 16+ и yarn
 - PostgreSQL (`DB_*`)
 - Redis (`REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_PASSWORD`)
+- robotogo на порту 3007 — ввод цены в окно криптопровайдера (см. «Ввод цены через robotogo»)
 - NCANode / NCALayer для подписи (`NCANODE_URL`, `NCANODE_PORT`) и сертификат ЭЦП `.p12` (`CERT_PATH`, `CERT_PASSWORD`)
 - Для уведомлений — Telegram-бот (`TELEGRAM_*`)
 
@@ -149,7 +150,7 @@ cp .env.example .env   # и заполнить значения
 | `MONITOR_PORT` | `3003` | Порт monitor |
 | `CABINET_CRON_PORT` | `3004` | Порт cabinet-cron |
 | `FILE_DOWNLOADER_PORT` | `3005` | Порт file-downloader |
-| `HTTP_LOG_CRON_PORT` | `3007` | Порт http-log-cron |
+| `HTTP_LOG_CRON_PORT` | `3009` | Порт http-log-cron. Порт 3007 занят robotogo |
 | `FAVORITES_CRON_PORT` | `3008` | Порт favorites-cron |
 | `ANNOUNCE_MONITOR_ENABLED` | `true` | `false` — monitor запущен, но не проверяет объявления |
 | `CABINET_CRON_ENABLED` | `true` | `false` — отключить cabinet-cron |
@@ -170,11 +171,22 @@ cp .env.example .env   # и заполнить значения
 | `TELEGRAM_BOT_TOKEN` | да, если включено | — | Токен бота от @BotFather |
 | `TELEGRAM_CHAT_ID` | да, если включено | — | ID чата или группы, куда слать уведомления |
 
-### Ввод через robotogo (устаревшее)
+### Ввод цены через robotogo
 
-`ROBOTOGO_URL`, `INPUT_X`, `INPUT_Y`, `BUTTON_X`, `BUTTON_Y` — адрес внешнего сервиса, который кликает
-по экрану, и координаты поля ввода и кнопки. Используются только в старом сценарии ввода через экран.
-Если он вам нужен, учтите: `ROBOTOGO_URL` по умолчанию указывает на порт `3007`, а его занимает http-log-cron.
+robotogo — отдельный сервис (не в этом репозитории), который кликает по экрану. При каждой подаче заявки
+на шаге `setPrice` main шифрует ценовое предложение через криптопровайдер, и тот открывает окно ввода цены.
+Затем main отправляет `POST $ROBOTOGO_URL` с телом
+`{input_x, input_y, text: <цена − 1000>, button_x, button_y, button: "left"}`, и robotogo вводит цену в поле и нажимает кнопку.
+Если robotogo недоступен, делается вторая попытка через 5 секунд. Если и она не прошла, цена не вводится.
+
+| Переменная | Обяз. | По умолчанию | Для чего |
+|---|---|---|---|
+| `ROBOTOGO_URL` | | `http://localhost:3007/api/robotogo/fill-and-click` | Адрес robotogo |
+| `INPUT_X`, `INPUT_Y` | да | `790`, `322` | Координаты поля ввода цены на экране, в пикселях |
+| `BUTTON_X`, `BUTTON_Y` | да | `828`, `432` | Координаты кнопки подтверждения на экране |
+
+Координаты зависят от разрешения и масштаба экрана машины, где работает robotogo: подберите их под свой экран.
+Порт 3007 занят robotogo, поэтому http-log-cron по умолчанию слушает 3009.
 
 Переменные `PORTAL_TIMEOUT`, `NCANODE_PORT`, `LOG_LEVEL`, `LOG_FILE` из `.env.example` текущие сервисы не читают.
 
@@ -193,7 +205,7 @@ yarn start:all:prod
 - выводит логи всех сервисов в одну консоль с префиксом `[имя-сервиса]`;
 - перезапускает упавший сервис с паузой 1, 2, 4 … до 60 секунд;
 - по Ctrl+C / SIGTERM корректно останавливает все сервисы;
-- не стартует, если `dist/` не собран или два сервиса получили один порт;
+- не стартует, если `dist/` не собран, два сервиса получили один порт или сервис занял порт robotogo из `ROBOTOGO_URL`;
 - выставляет `NODE_ENV=production`, если он не задан.
 
 Запустить только часть сервисов:
@@ -236,4 +248,4 @@ START_SERVICES=main,monitor yarn start:all:prod
 
 `index.js`, `input-service.js`, `test-service.js`, `install.sh`, `fix-install.sh`, `check-permissions.sh`
 и [INSTALL.md](./INSTALL.md) относятся к ранней версии на robotjs (ввод данных кликами по координатам экрана)
-и в текущих сервисах не используются.
+и в текущих сервисах не используются. Клики по экрану теперь выполняет отдельный сервис robotogo.

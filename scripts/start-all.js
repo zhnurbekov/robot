@@ -37,7 +37,7 @@ const SERVICES = [
   { name: 'monitor', entry: 'main-monitor.js', portVar: 'MONITOR_PORT', defaultPort: 3003 },
   { name: 'cabinet-cron', entry: 'main-cabinet-cron.js', portVar: 'CABINET_CRON_PORT', defaultPort: 3004 },
   { name: 'file-downloader', entry: 'main-file-downloader.js', portVar: 'FILE_DOWNLOADER_PORT', defaultPort: 3005 },
-  { name: 'http-log-cron', entry: 'main-http-log-cron.js', portVar: 'HTTP_LOG_CRON_PORT', defaultPort: 3007 },
+  { name: 'http-log-cron', entry: 'main-http-log-cron.js', portVar: 'HTTP_LOG_CRON_PORT', defaultPort: 3009 },
   { name: 'favorites-cron', entry: 'main-favorites-cron.js', portVar: 'FAVORITES_CRON_PORT', defaultPort: 3008 },
 ];
 
@@ -70,6 +70,20 @@ for (const s of selected) {
     process.exit(1);
   }
   ports.set(s.port, s.name);
+}
+
+// robotogo (ввод цены, ROBOTOGO_URL) работает отдельно — его порт сервисам занимать нельзя
+try {
+  const robotogo = new URL(process.env.ROBOTOGO_URL || 'http://localhost:3007/api/robotogo/fill-and-click');
+  const local = ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(robotogo.hostname);
+  const rPort = robotogo.port || (robotogo.protocol === 'https:' ? '443' : '80');
+  if (local && ports.has(rPort)) {
+    console.error(`[start-all] Порт ${rPort} нужен robotogo (ROBOTOGO_URL), но назначен сервису ${ports.get(rPort)}`);
+    process.exit(1);
+  }
+} catch (_) {
+  console.error('[start-all] Некорректный ROBOTOGO_URL: ' + process.env.ROBOTOGO_URL);
+  process.exit(1);
 }
 
 const mainPort = String(process.env.PORT || SERVICES[0].defaultPort);
