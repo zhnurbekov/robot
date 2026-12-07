@@ -50,6 +50,130 @@ cp .env.example .env   # и заполнить значения
 При `NODE_ENV`, отличном от `production`, TypeORM сам создаёт и меняет таблицы (`synchronize`).
 В `production` схема базы должна быть уже готова.
 
+## Переменные окружения
+
+**Обяз.** — без этой переменной сервис не заработает как нужно, задайте её обязательно.
+Для остальных есть значение по умолчанию из кода, указывать их нужно, только если умолчание не подходит.
+
+### Портал и ЭЦП
+
+| Переменная | Обяз. | По умолчанию | Для чего | Сервисы |
+|---|---|---|---|---|
+| `CERT_PATH` | да | — | Путь к сертификату ЭЦП `.p12` (абсолютный или от корня проекта). Им подписывается вход на портал и документы заявки | все, кроме http-log-cron |
+| `CERT_PASSWORD` | да | — | Пароль от сертификата `.p12` | все, кроме http-log-cron |
+| `AUTH_PASSWORD` | да | — | Пароль пользователя портала для подтверждения входа (`auth_confirm`) после авторизации по ЭЦП. Если не задан, подтверждение пропускается | все, кроме http-log-cron |
+| `PORTAL_BASE_URL` | | `https://v3bl.goszakup.gov.kz` | Адрес портала госзакупок | все, кроме http-log-cron |
+| `APPLICATION_ID` | | задано в коде | Номер заявки, страница которой открывается сразу после входа (проверка, что сессия рабочая) | все, кроме http-log-cron |
+| `HTTP_TIMEOUT` | | `60000` | Таймаут HTTP-запросов к порталу, мс | все, кроме http-log-cron |
+| `RETRY_ATTEMPTS` | | `3` | Сколько раз повторять неудачный запрос к порталу | все, кроме http-log-cron |
+| `RETRY_DELAY` | | `1000` | Пауза между повторами, мс | все, кроме http-log-cron |
+| `USER_AGENT` | | Chrome на macOS | User-Agent запросов к порталу | все, кроме http-log-cron |
+| `SESSION_TTL` | | `120000` | Сколько хранится сессия портала (в Redis или памяти), мс | все, кроме http-log-cron |
+
+### Подпись: NCANode / NCALayer / TumarCSP
+
+| Переменная | Обяз. | По умолчанию | Для чего |
+|---|---|---|---|
+| `NCANODE_URL` | да | `http://localhost:14579` | Адрес NCANode — сервиса, который подписывает данные сертификатом |
+| `CRYPTO_SOCKET_HOST` | | `127.0.0.1` | Хост WebSocket криптопровайдера (TumarCSP) |
+| `CRYPTO_SOCKET_PORT` | | `6127` | Порт криптопровайдера |
+| `CRYPTO_SOCKET_PATH` | | `/tumarcsp/` | Путь WebSocket криптопровайдера |
+| `CRYPTO_SOCKET_ORIGIN` | | `PORTAL_BASE_URL` | Заголовок Origin при подключении к криптопровайдеру |
+| `CRYPTO_SOCKET_RECONNECT_INTERVAL` | | `5000` | Пауза перед переподключением, мс |
+| `CRYPTO_SOCKET_MAX_RECONNECT_ATTEMPTS` | | `10` | Максимум попыток переподключения |
+| `NCALAYER_SOCKET_PORT`, `NCALAYER_WS_PORT` | | `13579` / `13580` | Порты локальной эмуляции NCALayer |
+| `NCALAYER_USE_HTTPS` | | `false` | Поднимать эмуляцию NCALayer по WSS |
+| `NCALAYER_SSL_CERT_PATH`, `NCALAYER_SSL_KEY_PATH` | | — | Сертификат и ключ для WSS (если `NCALAYER_USE_HTTPS=true`) |
+| `NCALAYER_ORIGIN` | | `https://v3bl.goszakup.gov.kz` | Origin для подключения к NCALayer |
+
+### Данные заявки (что подставляется при подаче)
+
+Эти значения — идентификаторы из вашего кабинета на портале (адрес, счёт, телефон) и данные
+бенефициарного владельца. Их нужно задать под свою организацию: в коде есть умолчания,
+но они относятся к конкретной организации и вам не подойдут.
+
+| Переменная | Обяз. | Для чего |
+|---|---|---|
+| `CREATE_APP_SUBJECT_ADDRESS` | да | ID юридического адреса организации в кабинете (поле «Адрес» при создании заявки) |
+| `CREATE_APP_IIK` | да | ID банковского счёта (ИИК) в кабинете |
+| `CREATE_APP_CONTACT_PHONE` | да | ID контактного телефона в кабинете |
+| `CREATE_APP_TAX_PAYER_TYPE` | | Тип налогоплательщика, по умолчанию `UL` (юрлицо) |
+| `CREATE_APP_DEFAULT_ANNO_NUMBER` | да | Номер объявления (например `15880798-1`), из заявки на которое копируется квалификационная информация |
+| `BENEFICIARY_NAME` | да | ФИО бенефициарного владельца |
+| `BENEFICIARY_CITIZENSHIP` | | Код гражданства, по умолчанию `398` (Казахстан) |
+| `BENEFICIARY_RES_COUNTRY` | | Код страны резидентства, по умолчанию `398` |
+| `BENEFICIARY_DOC_NUMBER` | да | Номер удостоверения личности бенефициара |
+| `BENEFICIARY_DOC_DATE` | да | Дата выдачи удостоверения, `ГГГГ-ММ-ДД` |
+| `BENEFICIARY_OPTION_1` … `BENEFICIARY_OPTION_4` | | Ответы на вопросы формы бенефициара, по умолчанию `1`, `1`, `1`, `2` |
+
+### PostgreSQL
+
+Нужен сервисам main, favorites-cron и http-log-cron.
+
+| Переменная | Обяз. | По умолчанию | Для чего |
+|---|---|---|---|
+| `DB_HOST` | да | `localhost` | Хост PostgreSQL |
+| `DB_PORT` | | `5432` | Порт |
+| `DB_USERNAME` | да | `postgres` | Пользователь |
+| `DB_PASSWORD` | да | `postgres` | Пароль |
+| `DB_DATABASE` | | `goszakup` | Имя базы |
+| `DB_LOGGING` | | `false` | `true` — печатать SQL-запросы в лог |
+| `NODE_ENV` | | — | `production` отключает автоматическое изменение схемы (`synchronize`) |
+
+### Redis
+
+Нужен всем сервисам: сессии, кэш, файлы, очередь логов.
+
+| Переменная | Обяз. | По умолчанию | Для чего |
+|---|---|---|---|
+| `REDIS_HOST` | да | `localhost` | Хост Redis |
+| `REDIS_PORT` | | `6379` | Порт |
+| `REDIS_PASSWORD` | | — | Пароль, если задан |
+| `REDIS_DB` | | `0` | Номер базы Redis |
+| `ENABLE_REDIS_SESSION_CACHE` | | `true` | Хранить сессию портала в Redis (общая для всех сервисов). `false` — в памяти каждого процесса |
+| `ENABLE_REDIS_CERT_CACHE` | | `true` | Кэшировать данные сертификата в Redis |
+| `ENABLE_REDIS_FILE_CACHE` | | `false` | Кэшировать файлы документов заявки в Redis |
+| `ENABLE_HTML_CACHE` | | `false` | Кэшировать HTML-страницы портала |
+| `LOG_HTTP_TO_REDIS` | | `false` | monitor пишет журнал своих HTTP-запросов в Redis (переносит в БД http-log-cron) |
+| `LOG_ERRORS_TO_REDIS` | | `true` | Писать ошибки всех сервисов в Redis (переносит в БД http-log-cron) |
+
+### Порты и включение сервисов
+
+| Переменная | По умолчанию | Для чего |
+|---|---|---|
+| `PORT` | `3000` | Порт main. Его же monitor использует, чтобы вызывать `/api/applications/start` |
+| `MONITOR_PORT` | `3003` | Порт monitor |
+| `CABINET_CRON_PORT` | `3004` | Порт cabinet-cron |
+| `FILE_DOWNLOADER_PORT` | `3005` | Порт file-downloader |
+| `HTTP_LOG_CRON_PORT` | `3007` | Порт http-log-cron |
+| `FAVORITES_CRON_PORT` | `3008` | Порт favorites-cron |
+| `ANNOUNCE_MONITOR_ENABLED` | `true` | `false` — monitor запущен, но не проверяет объявления |
+| `CABINET_CRON_ENABLED` | `true` | `false` — отключить cabinet-cron |
+| `FILE_DOWNLOADER_ENABLED` | `true` | `false` — отключить file-downloader |
+| `HTTP_LOG_CRON_ENABLED` | `true` | `false` — отключить перенос логов |
+| `FAVORITES_CRON_ENABLED` | `true` | `false` — отключить favorites-cron |
+| `START_SERVICES` | все | Какие сервисы запускает `yarn start:all` (через запятую) |
+| `CRON_INTERVAL_MS` | `120000` | Сейчас ни на что не влияет: интервал крона заявок в main зашит в коде (40 мин) |
+| `CRON_ENABLED` | `false` | Сейчас ни на что не влияет: проверка в коде закомментирована, крон заявок в main работает всегда |
+
+### Telegram
+
+Уведомления от monitor о поданных заявках.
+
+| Переменная | Обяз. | По умолчанию | Для чего |
+|---|---|---|---|
+| `TELEGRAM_ENABLED` | | `true` | `false` — не отправлять уведомления |
+| `TELEGRAM_BOT_TOKEN` | да, если включено | — | Токен бота от @BotFather |
+| `TELEGRAM_CHAT_ID` | да, если включено | — | ID чата или группы, куда слать уведомления |
+
+### Ввод через robotogo (устаревшее)
+
+`ROBOTOGO_URL`, `INPUT_X`, `INPUT_Y`, `BUTTON_X`, `BUTTON_Y` — адрес внешнего сервиса, который кликает
+по экрану, и координаты поля ввода и кнопки. Используются только в старом сценарии ввода через экран.
+Если он вам нужен, учтите: `ROBOTOGO_URL` по умолчанию указывает на порт `3007`, а его занимает http-log-cron.
+
+Переменные `PORTAL_TIMEOUT`, `NCANODE_PORT`, `LOG_LEVEL`, `LOG_FILE` из `.env.example` текущие сервисы не читают.
+
 ## Запуск всех сервисов одной командой
 
 ```bash
