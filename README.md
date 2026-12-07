@@ -134,6 +134,10 @@ cp .env.example .env   # и заполнить значения
 | `ENABLE_REDIS_CERT_CACHE` | | `true` | Кэшировать данные сертификата в Redis |
 | `ENABLE_REDIS_FILE_CACHE` | | `false` | Кэшировать файлы документов заявки в Redis |
 | `ENABLE_HTML_CACHE` | | `false` | Кэшировать HTML-страницы портала |
+
+Флаги `ENABLE_*` код читает как строку: любое непустое значение, **включая `false`**, включает кэш.
+Чтобы выключить кэш, не задавайте переменную вовсе (для `SESSION` и `CERT` выключить через `.env` сейчас нельзя).
+
 | `LOG_HTTP_TO_REDIS` | | `false` | monitor пишет журнал своих HTTP-запросов в Redis (переносит в БД http-log-cron) |
 | `LOG_ERRORS_TO_REDIS` | | `true` | Писать ошибки всех сервисов в Redis (переносит в БД http-log-cron) |
 
